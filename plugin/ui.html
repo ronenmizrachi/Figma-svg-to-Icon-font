@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1a1a1a; --muted: #6b6b6b; --line: #e6e6e6;
+    --accent: #0d99ff; --ok: #14ae5c; --err: #f24822; --chip: #f5f5f5;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font: 12px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    color: var(--fg); background: var(--bg);
+  }
+  .wrap { padding: 14px; }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .between { justify-content: space-between; }
+  h1 { font-size: 13px; margin: 0; font-weight: 600; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #ccc; flex: 0 0 auto; }
+  .dot.ok { background: var(--ok); } .dot.err { background: var(--err); }
+  .status { color: var(--muted); font-size: 11px; }
+  button {
+    border: 0; border-radius: 6px; padding: 10px 12px; font-weight: 600;
+    cursor: pointer; font-size: 12px;
+  }
+  .primary { background: var(--accent); color: #fff; width: 100%; }
+  .primary:disabled { background: #bcdffb; cursor: default; }
+  .gear { background: var(--chip); color: var(--fg); padding: 6px 8px; }
+  .settings { margin-top: 10px; padding: 10px; background: var(--chip); border-radius: 6px; display: none; }
+  .settings.open { display: block; }
+  label { font-size: 11px; color: var(--muted); display: block; margin-bottom: 4px; }
+  input {
+    width: 100%; padding: 7px 8px; border: 1px solid var(--line); border-radius: 5px;
+    font-size: 12px; font-family: ui-monospace, Menlo, monospace;
+  }
+  hr { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
+  .report { font-size: 11px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 8px; }
+  .chip {
+    background: var(--chip); border-radius: 4px; padding: 2px 6px; font-size: 10px;
+    font-family: ui-monospace, Menlo, monospace;
+  }
+  .chip.add { background: #e7f8ee; color: #0a7d3f; }
+  .chip.upd { background: #e7f1fb; color: #0a5bb5; }
+  .chip.err { background: #fde9e5; color: #b5301a; }
+  .section-label { color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-size: 9px; margin-top: 8px; }
+  .empty { color: var(--muted); }
+  code { font-family: ui-monospace, Menlo, monospace; background: var(--chip); padding: 1px 4px; border-radius: 3px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="row between">
+    <h1>Icon Font Builder</h1>
+    <button class="gear" id="gear" title="Settings">⚙</button>
+  </div>
+  <div class="row" style="margin-top:6px">
+    <span class="dot" id="dot"></span>
+    <span class="status" id="status">Checking server…</span>
+  </div>
+
+  <div class="settings" id="settings">
+    <label for="port">Server port (must match the server's <code>.env</code>)</label>
+    <input id="port" type="number" min="1" max="65535" value="6543" />
+  </div>
+
+  <hr />
+
+  <button class="primary" id="build" disabled>Build font from selection</button>
+
+  <div class="report" id="report">
+    <div class="empty" style="margin-top:10px">
+      Select one or more icons (named 24×24 frames) and click build.
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var port = 6543;
+  var serverOnline = false;
+  var busy = false;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var dot = $('dot'), status = $('status'), buildBtn = $('build'),
+      report = $('report'), portInput = $('port'),
+      settings = $('settings'), gear = $('gear');
+
+  function post(msg) { parent.postMessage({ pluginMessage: msg }, '*'); }
+  function base() { return 'http://localhost:' + port; }
+
+  function setBuildEnabled() { buildBtn.disabled = !serverOnline || busy; }
+
+  // ---- server health polling ----
+  async function ping() {
+    try {
+      var r = await fetch(base() + '/health', { method: 'GET' });
+      var j = await r.json();
+      serverOnline = !!j.ok;
+      dot.className = 'dot ok';
+      status.textContent = 'Connected · ' + (j.iconCount || 0) + ' icons · v' + (j.version || 0);
+    } catch (e) {
+      serverOnline = false;
+      dot.className = 'dot err';
+      status.textContent = 'Server offline on :' + port;
+    }
+    setBuildEnabled();
+  }
+
+  // ---- settings ----
+  gear.onclick = function () { settings.classList.toggle('open'); };
+  portInput.onchange = function () {
+    var p = parseInt(portInput.value, 10);
+    if (p > 0 && p < 65536) { port = p; post({ type: 'save-port', port: p }); ping(); }
+  };
+
+  // ---- build trigger ----
+  buildBtn.onclick = function () {
+    if (busy || !serverOnline) return;
+    report.innerHTML = '<div class="empty" style="margin-top:10px">Reading selection…</div>';
+    post({ type: 'request-build' });
+  };
+
+  function renderPreflight(p) {
+    var html = '<div class="section-label">Cannot build</div>';
+    if (p.empty) {
+      html += '<div style="margin-top:4px">Nothing selected. Select one or more named icons.</div>';
+    }
+    if (p.unnamed && p.unnamed.length) {
+      html += '<div style="margin-top:6px">Unnamed / default-named layers — give each a deliberate name:</div><div class="chips">';
+      p.unnamed.forEach(function (n) { html += '<span class="chip err">' + escapeHtml(n) + '</span>'; });
+      html += '</div>';
+    }
+    if (p.duplicates && p.duplicates.length) {
+      html += '<div style="margin-top:6px">Duplicate names in selection — make each unique:</div><div class="chips">';
+      p.duplicates.forEach(function (n) { html += '<span class="chip err">' + escapeHtml(n) + '</span>'; });
+      html += '</div>';
+    }
+    report.innerHTML = html;
+  }
+
+  function renderReport(j) {
+    var html = '<div class="section-label">Build complete · v' + j.version + '</div>';
+    if (j.added && j.added.length) {
+      html += '<div class="section-label">Added</div><div class="chips">';
+      j.added.forEach(function (n) { html += '<span class="chip add">' + escapeHtml(n) + '</span>'; });
+      html += '</div>';
+    }
+    if (j.updated && j.updated.length) {
+      html += '<div class="section-label">Updated</div><div class="chips">';
+      j.updated.forEach(function (n) { html += '<span class="chip upd">' + escapeHtml(n) + '</span>'; });
+      html += '</div>';
+    }
+    if (j.warnings && j.warnings.length) {
+      html += '<div class="section-label">Warnings</div><div class="chips">';
+      j.warnings.forEach(function (w) {
+        html += '<span class="chip err">' + escapeHtml((w.icon ? w.icon + ': ' : '') + w.msg) + '</span>';
+      });
+      html += '</div>';
+    }
+    html += '<div class="status" style="margin-top:8px">CSS: <code>' + escapeHtml(j.css || 'icons.css') + '</code></div>';
+    report.innerHTML = html;
+  }
+
+  function renderError(message, warnings) {
+    var html = '<div class="section-label">Build rejected</div>';
+    html += '<div style="margin-top:4px;color:var(--err)">' + escapeHtml(message || 'Unknown error') + '</div>';
+    if (warnings && warnings.length) {
+      html += '<div class="chips" style="margin-top:6px">';
+      warnings.forEach(function (w) {
+        html += '<span class="chip err">' + escapeHtml((w.icon ? w.icon + ': ' : '') + w.msg) + '</span>';
+      });
+      html += '</div>';
+    }
+    report.innerHTML = html;
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  // ---- messages from the sandbox ----
+  onmessage = async function (event) {
+    var msg = event.data.pluginMessage;
+    if (!msg) return;
+
+    if (msg.type === 'config') {
+      port = msg.port || 6543;
+      portInput.value = port;
+      ping();
+      return;
+    }
+
+    if (msg.type === 'preflight-failed') {
+      renderPreflight(msg.problems);
+      return;
+    }
+
+    if (msg.type === 'icons-ready') {
+      busy = true; setBuildEnabled();
+      buildBtn.textContent = 'Compiling ' + msg.count + ' icon' + (msg.count === 1 ? '' : 's') + '…';
+      try {
+        var r = await fetch(base() + '/build', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ icons: msg.icons })
+        });
+        var j = await r.json();
+        if (r.ok && j.ok) {
+          renderReport(j);
+          var n = (j.added ? j.added.length : 0) + (j.updated ? j.updated.length : 0);
+          post({ type: 'build-result', ok: true, summary: 'Icon font updated · ' + n + ' icon' + (n === 1 ? '' : 's') });
+        } else {
+          renderError(j.error || ('HTTP ' + r.status), j.warnings);
+          post({ type: 'build-result', ok: false, summary: j.error || 'Build failed' });
+        }
+      } catch (e) {
+        renderError('Could not reach the server. Is it running on :' + port + '?');
+        post({ type: 'build-result', ok: false, summary: 'Server unreachable' });
+      } finally {
+        busy = false;
+        buildBtn.textContent = 'Build font from selection';
+        setBuildEnabled();
+        ping();
+      }
+      return;
+    }
+  };
+
+  // boot
+  post({ type: 'ui-ready' });
+  setInterval(ping, 4000);
+})();
+</script>
+</body>
+</html>

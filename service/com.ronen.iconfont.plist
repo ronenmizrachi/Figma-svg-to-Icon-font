@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.ronen.iconfont</string>
+
+  <!-- IMPORTANT: replace BOTH paths below with your real values.
+       Find node with:  which node
+       (Apple Silicon Homebrew: /opt/homebrew/bin/node
+        Intel Homebrew:        /usr/local/bin/node) -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/homebrew/bin/node</string>
+    <string>/Users/ronenm3/Projects/Figma-SVG-to-Icon-font/Figma SVG to Icon-font/server/index.js</string>
+  </array>
+
+  <key>WorkingDirectory</key>
+  <string>/Users/ronenm3/Projects/Figma-SVG-to-Icon-font/Figma SVG to Icon-font/server</string>
+
+  <!-- Start at login and restart automatically if it ever stops. -->
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+
+  <!-- Logs you can check if something looks off. -->
+  <key>StandardOutPath</key>
+  <string>/tmp/iconfont.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>/tmp/iconfont.err.log</string>
+</dict>
+</plist>

@@ -1,0 +1,19 @@
+# dependencies
+node_modules/
+**/node_modules/
+
+# local config (never commit secrets / machine-specific paths)
+.env
+**/.env
+
+# generated output
+dist/
+
+# OS junk
+.DS_Store
+**/.DS_Store
+Thumbs.db
+
+# logs & ledger backups
+*.log
+**/codepoints.json.bak

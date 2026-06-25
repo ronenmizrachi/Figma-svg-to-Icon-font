@@ -1,0 +1,12 @@
+{
+  "name": "Icon Font Builder",
+  "id": "icon-font-builder-local",
+  "api": "1.0.0",
+  "main": "code.js",
+  "ui": "ui.html",
+  "editorType": ["figma"],
+  "networkAccess": {
+    "allowedDomains": ["http://localhost:6543"],
+    "reasoning": "Sends exported SVGs to the local icon-font compiler running on localhost."
+  }
+}
